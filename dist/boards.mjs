@@ -360,6 +360,19 @@ export function scan(reference, candidate, words) {
   return { pairs, expanded, changes };
 }
 
+// Replays the shortest route to every word reachable on the trusted board against the board to check.
+export function routeCheck(reference, candidate) {
+  const words = reachableWords(reference), changed = [], deviceCheck = [];
+  for (const { path, cell } of words) {
+    const result = compare(reference, candidate, path);
+    if (result.status === "match") continue;
+    const report = { path, word: prettyMessage(cell.speech) || cell.label, status: result.status,
+      candidate: stepOutput(candidate, result.right.steps.at(-1)), reason: result.reason };
+    (result.status === "unknown" ? deviceCheck : changed).push(report);
+  }
+  return { checked: words.length, changed, deviceCheck };
+}
+
 export function canRepair(result, candidate) {
   const { lastL, lastR } = result;
   if (result.left.status !== "word" || result.right.status !== "word" || !lastL || !lastR ||

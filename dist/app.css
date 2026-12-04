@@ -358,6 +358,87 @@ dialog::backdrop { background: #24242499; }
   .player-progress-bar { transition: width 320ms cubic-bezier(.4,0,.2,1), background-color 400ms ease; }
   .status { transition: background-color 200ms, color 200ms; }
 }
+/* Feedback and touch. Larger targets, keys that feel pressed, outcomes that light up while they speak,
+   and one celebration when a route is learned. Everything that moves sits inside the no-preference query. */
+.button, .intro .button, .text-link, .icon-button, .listen, .brand { min-height: 44px; }
+.icon-button, .listen { width: 44px; min-width: 44px; }
+.output-card { grid-template-columns: minmax(0, 1fr) 44px; }
+.button, .practice-key, .board-cell, .phrase-item, .list-row { position: relative; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .16; transform: scale(0); pointer-events: none; animation: ripple 520ms ease-out forwards; }
+@keyframes ripple { to { transform: scale(1); opacity: 0; } }
+.practice-key { box-shadow: 0 3px 0 #c6c6c3; }
+.practice-key[data-state="next"] { box-shadow: 0 4px 0 #0a0a14, 0 12px 18px -10px #1a1a2e99, inset 0 1px 0 #ffffff18; }
+.practice-key[data-state="done"] { opacity: .6; box-shadow: 0 1px 0 #c6c6c3; transform: translateY(2px); }
+.practice-key:enabled:active { transform: translateY(3px); box-shadow: 0 1px 0 #0a0a14, inset 0 1px 0 #ffffff18; }
+.player-head { align-items: center; flex-wrap: wrap; }
+.player-tools { display: inline-flex; align-items: center; gap: .55rem; margin-left: auto; }
+.sound-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 44px; min-height: 44px; padding: 0 .7rem; border: 1px solid #c8c8c6; border-radius: 2rem; background: var(--surface); color: var(--ink); font-size: .8125rem; font-weight: 500; }
+.sound-toggle:hover { border-color: var(--action); }
+.sound-toggle .icon { width: 1rem; height: 1rem; }
+.sound-toggle[data-on="false"] { background: transparent; color: var(--muted); border-style: dashed; }
+.sound-toggle[data-on="false"] .icon { opacity: .4; }
+.player-outcome { position: relative; }
+.speaking { box-shadow: 0 0 0 2px var(--action); }
+.player-outcome.speaking { padding-right: 2.4rem; }
+.player-outcome.speaking::after {
+  content: ""; position: absolute; right: .7rem; top: .7rem; width: 1.05rem; height: .95rem; color: var(--action);
+  background: linear-gradient(currentColor 0 0) 0 100% / 3px 45% no-repeat, linear-gradient(currentColor 0 0) 50% 100% / 3px 100% no-repeat, linear-gradient(currentColor 0 0) 100% 100% / 3px 65% no-repeat;
+}
+.output-card.speaking .listen { background: var(--action); border-color: var(--action); color: white; }
+.board-grid.wide-board { grid-template-columns: repeat(var(--cols), minmax(5.5rem, 1fr)); }
+.board-cell { min-height: 4rem; overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.board-cell:disabled { background: #f4f3ef; }
+.board-cell.planned { box-shadow: inset 0 0 0 3px var(--action); }
+.board-cell.nope { background: #fff1e8; box-shadow: inset 0 0 0 2px #b35c1a; }
+.grid-hint { margin: 0; }
+.success-banner { display: flex; align-items: center; gap: .6rem; margin: 0; padding: .7rem .85rem; border-left: 3px solid #2d7a52; border-radius: 0 .6rem .6rem 0; background: #e9f5ee; color: #1f5a3c; font-weight: 580; }
+.success-banner .icon { width: 1.35rem; height: 1.35rem; }
+.confetti { position: fixed; left: 50%; top: 42%; width: 0; height: 0; pointer-events: none; z-index: 30; }
+.confetti i { position: absolute; left: -.2rem; top: -.4rem; width: .45rem; height: .8rem; border-radius: 2px; opacity: 0; animation: confetti-fly 1.2s cubic-bezier(.15,.75,.3,1) forwards; }
+@keyframes confetti-fly { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)); } }
+@media (max-width: 30rem) {
+  .tap-strip { flex-direction: column; align-items: stretch; }
+  .tap-strip .step { display: flex; }
+  .tap-strip .step > .icon { display: none; }
+  .tap-strip .tap-tile { flex: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .button, .icon-button, .listen, .sound-toggle { transition: background-color 150ms, border-color 150ms, box-shadow 150ms, transform 110ms cubic-bezier(.3,1.4,.6,1); }
+  .button:not(:disabled):active, .icon-button:active, .listen:active, .sound-toggle:active { transform: scale(.96); }
+  .button .icon, .list-row .icon { transition: transform 180ms cubic-bezier(.3,1.4,.6,1); }
+  .button:not(:disabled):hover .icon { transform: scale(1.12) rotate(-4deg); }
+  .list-row:not(:disabled):hover .icon { transform: translateX(4px); }
+  .phrase-item { transition: background-color 150ms, border-color 150ms, box-shadow 150ms, transform 160ms cubic-bezier(.3,1.4,.6,1); }
+  .phrase-item:hover { transform: translateX(3px); }
+  .phrase-item:active { transform: scale(.985); }
+  .board-cell { transition: background-color 120ms, transform 110ms; }
+  .board-cell:enabled:active { transform: scale(.93); }
+  .board-cell.planned::after { content: ""; position: absolute; inset: 0; pointer-events: none; animation: cell-beacon 1.6s ease-out infinite; }
+  @keyframes cell-beacon { 0% { box-shadow: inset 0 0 0 3px #24242466; } 70%, 100% { box-shadow: inset 0 0 0 14px #24242400; } }
+  .board-cell.nope { animation: shake 360ms ease-in-out; }
+  @keyframes shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } 90% { transform: translateX(2px); } }
+  .practice-key[data-state="next"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: key-beacon 1.8s ease-out infinite; }
+  @keyframes key-beacon { 0% { box-shadow: inset 0 0 0 2px #ffffff80; } 70%, 100% { box-shadow: inset 0 0 0 16px #ffffff00; } }
+  .player-outcome.outcome-trusted { animation: from-left 340ms cubic-bezier(.2,.9,.3,1.15) both; }
+  .player-outcome.outcome-match { animation: from-right 340ms cubic-bezier(.2,.9,.3,1.15) 160ms both; }
+  .player-outcome.outcome-changed { animation: from-right 340ms cubic-bezier(.2,.9,.3,1.15) 160ms both, nudge 460ms ease-in-out 560ms; }
+  @keyframes from-left { from { opacity: 0; transform: translateX(-20px) scale(.96); } }
+  @keyframes from-right { from { opacity: 0; transform: translateX(20px) scale(.96); } }
+  @keyframes nudge { 20% { transform: translateX(-4px) rotate(-.7deg); } 50% { transform: translateX(4px) rotate(.7deg); } 80% { transform: translateX(-2px); } }
+  .player-outcome.speaking::after { animation: voice-bars .55s ease-in-out infinite alternate; }
+  @keyframes voice-bars { to { background-size: 3px 100%, 3px 40%, 3px 90%; } }
+  .output-card.speaking .listen .icon { animation: voice-pulse .6s ease-in-out infinite alternate; }
+  @keyframes voice-pulse { to { transform: scale(1.22); } }
+  dialog[open] { animation: dialog-in 200ms cubic-bezier(.2,.9,.3,1.1); }
+  dialog[open]::backdrop { animation: backdrop-in 200ms ease-out; }
+  @keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+  @keyframes backdrop-in { from { opacity: 0; } }
+  .success-banner { animation: from-left 320ms cubic-bezier(.2,.9,.3,1.15); }
+  .notice:not([hidden]) { animation: from-left 260ms ease-out; }
+}
+@media (forced-colors: active) {
+  .speaking, .board-cell.nope { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 @media (forced-colors: active) {
   .tap-map { border: 1px solid CanvasText; }
   .tap-map::after { background: Highlight; forced-color-adjust: none; }

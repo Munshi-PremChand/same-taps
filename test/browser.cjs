@@ -294,8 +294,79 @@ async function runHandoffNote() {
   }
 }
 
+async function runRoutes() {
+  const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});
+  const folder = process.env.SAME_TAPS_QA_DIR || await fs.mkdtemp(path.join(os.tmpdir(),"same-taps-routes-"));
+  await fs.mkdir(folder,{recursive:true});
+  try {
+    const page = await browser.newPage({viewport:{width:1340,height:900}});
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const url = process.env.SAME_TAPS_URL || "https://rehearsal.test/";
+    if (!process.env.SAME_TAPS_URL) await serveFiles(page);
+    await page.goto(url); await page.locator("#work-grid").waitFor();
+    await page.locator("#dataset").selectOption("english");
+    await page.waitForFunction(() => document.querySelector("#phrase-title").textContent.toLowerCase() === "here");
+
+    // The panel shows changed of checked.
+    assert.equal(await page.locator("#scan-routes").innerText(), "3 of 18");
+    assert.match(await page.locator(".scan-panel").innerText(), /Familiar routes that changed/);
+    const phrasesBefore = await page.locator("#phrase-list .phrase-item").count();
+
+    // Open the scan with the keyboard.
+    await page.locator("#scan-open").focus();
+    await page.keyboard.press("Enter");
+    const changedList = page.locator('#modal [data-route-list="changed"]');
+    await changedList.waitFor();
+    assert.match(await page.locator("#announcement").innerText(), /3 of 18/);
+    const words = await changedList.locator(".list-row strong").allTextContents();
+    assert.deepEqual([...words].sort(), ["here", "on", "there"]);
+    const thereRow = changedList.locator(".list-row").filter({has: page.getByText("there", {exact:true})});
+    const rowText = await thereRow.innerText();
+    assert.match(rowText, /row 2, column 4, then row 2, column 3/i);
+    assert.match(rowText, /that/);
+    assert.equal(await page.locator('#modal [data-route-list="device"]').count(), 0, "no device-check routes in this pair");
+    // The existing button-ID scan numbers stay in the dialog.
+    assert.match(await page.locator("#modal").innerText(), /Comparable buttons/);
+
+    // Reach the row by Tab alone, then choose it with Enter.
+    let reached = false;
+    for (let i = 0; i < 12 && !reached; i++) {
+      await page.keyboard.press("Tab");
+      reached = await thereRow.evaluate(node => node === document.activeElement);
+    }
+    assert.ok(reached, "the 'there' row is reachable with Tab");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    assert.equal(await page.locator("#phrase-list .phrase-item").count(), phrasesBefore + 1);
+    await page.waitForFunction(() => document.querySelector("#phrase-title").textContent.toLowerCase() === "there");
+    assert.deepEqual(await page.locator("#outputs .output-words").allTextContents(), ["there", "that"]);
+
+    // Layout at 320 pixels: the page and the dialog do not scroll sideways.
+    await page.setViewportSize({width:320,height:780});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "page fits at 320px");
+    await page.locator("#scan-open").focus();
+    await page.keyboard.press("Enter");
+    await changedList.waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "page fits with the scan open");
+    const overflow = await page.evaluate(() => {
+      const box = document.querySelector("#modal").getBoundingClientRect();
+      return [...document.querySelectorAll("#modal *")].filter(n => {
+        const r = n.getBoundingClientRect(); return r.width && (r.right > box.right + 1 || r.left < box.left - 1);
+      }).map(n => n.className || n.tagName);
+    });
+    assert.deepEqual(overflow, [], "nothing in the scan dialog extends past it");
+    assert.ok(await page.evaluate(() => { const d = document.querySelector("#modal"); return d.scrollWidth <= d.clientWidth; }));
+    await page.screenshot({path:path.join(folder,"routes-320.png"),fullPage:true});
+    await page.keyboard.press("Escape");
+    assert.deepEqual(errors, [], "no JS errors");
+    console.log(JSON.stringify({routes:"pass", changedListed:words.length, folder}, null, 2));
+  } finally { await browser.close(); }
+}
+
 if (require.main === module) {
-  const suite = process.argv[2] === "handoff" ? runHandoffNote : run;
+  const suites = {handoff: runHandoffNote, routes: runRoutes};
+  const suite = suites[process.argv[2]] || run;
   suite().catch(e => { console.error(e.message); process.exitCode = 1; });
 }
-module.exports = {serveFiles, runHandoffNote};
+module.exports = {serveFiles, runHandoffNote, runRoutes};

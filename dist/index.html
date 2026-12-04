@@ -38,7 +38,7 @@
         </div>
         <div class="player" role="group" aria-labelledby="player-title">
           <div class="player-screen">
-            <div class="player-head"><span id="player-title"></span><span id="player-progress"></span></div>
+            <div class="player-head"><span id="player-title"></span><span class="player-tools"><span id="player-progress"></span><button class="sound-toggle" id="sound-toggle" type="button" data-on="true"><span>Sound on</span></button></span></div>
             <div class="player-progress" aria-hidden="true"><div class="player-progress-bar" id="player-progress-bar" style="width:0%"></div></div>
             <div id="practice-keys" class="practice-keys"></div>
             <p class="player-feedback" id="player-feedback"></p>
@@ -81,6 +81,7 @@
         <section class="scan-panel" aria-labelledby="scan-heading">
           <h3 id="scan-heading">Board scan</h3>
           <dl class="scan-stats">
+            <div><dt>Familiar routes that changed</dt><dd id="scan-routes">–</dd></div>
             <div><dt>Comparable buttons</dt><dd id="scan-total">–</dd></div>
             <div><dt>Changed messages</dt><dd id="scan-changes">–</dd></div>
             <div><dt>Stable custom phrases</dt><dd id="scan-stable">–</dd></div>

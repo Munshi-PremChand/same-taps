@@ -1,5 +1,5 @@
 import { readPackage, sharedLanguages, model, cellAt, compare, trace, repairCopy,
-  canRepair, scan, reachableWords, findRoutes, prettyMessage, routeKey,
+  canRepair, scan, routeCheck, reachableWords, findRoutes, prettyMessage, routeKey,
   practiceNote } from "./boards.mjs";
 
 const $ = selector => document.querySelector(selector);
@@ -71,6 +71,93 @@ function setNotice(text, action) {
   if (text) note.append(icon("circle-check"), el("span", "", text));
   if (action) note.append(button(action.label, "text-link", "", action.fn));
 }
+// Feedback on taps: short tones, a vibration where the device has one, speech of what a key says,
+// a ripple from the touch point and a burst of paper when a route is learned. Sound is one switch;
+// every moving effect is skipped when the person asks for reduced motion.
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let soundOn = true, audio;
+function tone(notes, { type = "sine", gap = .09, length = .14, volume = .07 } = {}) {
+  if (!soundOn) return;
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    notes.forEach((frequency, i) => {
+      const at = audio.currentTime + i * gap, osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = type; osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(.0001, at);
+      gain.gain.exponentialRampToValueAtTime(volume, at + .012);
+      gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+      osc.connect(gain); gain.connect(audio.destination); osc.start(at); osc.stop(at + length + .02);
+    });
+  } catch { /* Sound is optional. */ }
+}
+const sounds = {
+  step: () => tone([440, 660], { type: "triangle", length: .09 }),
+  match: () => tone([523, 659, 784], { length: .16 }),
+  changed: () => tone([392, 311], { length: .2, gap: .13 }),
+  miss: () => tone([196], { type: "triangle", length: .12, volume: .05 }),
+  done: () => tone([523, 659, 784, 1047], { length: .2, gap: .1 })
+};
+function buzz(pattern) { if (soundOn) try { navigator.vibrate?.(pattern); } catch { /* Optional. */ } }
+const utterances = new Set(); // Keeps each utterance alive until its end event has fired.
+function hush() {
+  window.speechSynthesis?.cancel(); utterances.clear();
+  for (const node of document.querySelectorAll(".speaking")) node.classList.remove("speaking");
+}
+function markSpeaking(utterance, node, first, last) {
+  utterances.add(utterance);
+  if (node && first) utterance.addEventListener("start", () => node.classList.add("speaking"));
+  const finished = () => { utterances.delete(utterance); if (node && last) node.classList.remove("speaking"); };
+  utterance.addEventListener("end", finished); utterance.addEventListener("error", finished);
+}
+function localVoice(language) {
+  const base = language.split(/[-_]/)[0].toLowerCase();
+  return window.speechSynthesis?.getVoices().find(v => v.localService && v.lang.split(/[-_]/)[0].toLowerCase() === base);
+}
+// Speaks [parts, language, node] lines one after another. Unlike speak(), a missing voice is not reported:
+// this runs on ordinary taps, and the written output is already on screen.
+function sayInTurn(lines) {
+  if (!soundOn || !window.speechSynthesis) return;
+  hush();
+  for (const [parts, language, node] of lines) {
+    const voice = parts?.length && localVoice(language); if (!voice) continue;
+    for (const [i, part] of parts.entries()) {
+      const utterance = new SpeechSynthesisUtterance(part); utterance.voice = voice; utterance.lang = voice.lang;
+      markSpeaking(utterance, node, i === 0, i === parts.length - 1); window.speechSynthesis.speak(utterance);
+    }
+  }
+}
+function celebrate() {
+  if (calm()) return;
+  const layer = el("div", "confetti"); layer.setAttribute("aria-hidden", "true");
+  const colors = ["#2d7a52", "#b35c1a", "#1a1a2e", "#d9a441", "#3d7ea6"];
+  for (let i = 0; i < 30; i++) {
+    const bit = document.createElement("i"), angle = (i / 30) * Math.PI * 2 + Math.random() * .5, reach = 80 + Math.random() * 150;
+    bit.style.cssText = "--x:" + Math.round(Math.cos(angle) * reach) + "px;--y:" + Math.round(Math.sin(angle) * reach + 90) + "px;--r:" +
+      Math.round(Math.random() * 540 - 270) + "deg;background:" + colors[i % colors.length] + ";animation-delay:" + Math.round(Math.random() * 90) + "ms";
+    layer.append(bit);
+  }
+  (dialog.open ? dialog : document.body).append(layer);
+  setTimeout(() => layer.remove(), 1600);
+}
+document.addEventListener("pointerdown", event => {
+  const target = event.target.closest?.(".practice-key:enabled, .board-cell:enabled, .button:not(:disabled), .phrase-item, .list-row:not(:disabled)");
+  if (!target || calm()) return;
+  const box = target.getBoundingClientRect(), size = Math.max(box.width, box.height) * 2;
+  const ink = el("span", "ripple"); ink.setAttribute("aria-hidden", "true");
+  ink.style.cssText = "width:" + size + "px;height:" + size + "px;left:" + (event.clientX - box.left - size / 2) + "px;top:" + (event.clientY - box.top - size / 2) + "px";
+  target.append(ink); setTimeout(() => ink.remove(), 600);
+});
+const soundToggle = $("#sound-toggle");
+if (soundToggle) {
+  soundToggle.prepend(icon("volume-2"));
+  soundToggle.addEventListener("click", () => {
+    soundOn = !soundOn; soundToggle.dataset.on = String(soundOn);
+    soundToggle.querySelector("span").textContent = soundOn ? "Sound on" : "Sound off";
+    if (soundOn) sounds.step(); else hush();
+    announce(soundOn ? "Sounds and speech on taps are on." : "Sounds and speech on taps are off.");
+  });
+}
 function showDialog(title, kicker = "", wide = false) {
   if (!dialog.open) { opener = document.activeElement; dialog.showModal(); }
   dialogVersion++;
@@ -102,7 +189,11 @@ function newSession(key, reference, candidate, names, phrases) {
 function refreshCandidate(s) {
   s.candidateWords = reachableWords(s.candidate);
   s.scan = scan(s.reference, s.candidate, s.words);
+  s.routes = routeCheck(s.reference, s.candidate);
 }
+const routeSummary = s => s.routes.changed.length + " of " + s.routes.checked + " familiar routes changed" +
+  (s.routes.deviceCheck.length ? ". " + s.routes.deviceCheck.length + " need a device check" : "") + ".";
+const tapsText = path => path.map(([r, c], i) => (i ? "row " : "Row ") + r + ", column " + c).join(", then ");
 async function choosePair(key) {
   const stamp = ++loadId; setNotice(""); phase = 0;
   window.speechSynthesis?.cancel();
@@ -117,7 +208,7 @@ async function choosePair(key) {
     }
     if (stamp !== loadId) return;
     active = s; $("#dataset").value = key; $("#loading").hidden = true; $("#work-grid").hidden = false;
-    render();
+    render(); announce(routeSummary(s));
   } catch (error) {
     if (stamp !== loadId) return;
     $("#loading").replaceChildren(document.createTextNode(error.message + " "),
@@ -157,6 +248,7 @@ function renderRail() {
     row.append(thumb, info, statusNode(displayStatus(item, result))); row.addEventListener("click", () => choosePhrase(i)); list.append(row);
   });
   if (restoreFocus) list.querySelector('[aria-current="true"]')?.focus({ preventScroll: true });
+  $("#scan-routes").textContent = active.routes.changed.length.toLocaleString() + " of " + active.routes.checked.toLocaleString();
   $("#scan-total").textContent = active.scan.pairs.toLocaleString();
   $("#scan-changes").textContent = active.scan.changes.length.toLocaleString();
   $("#scan-stable").textContent = active.scan.expanded.toLocaleString();
@@ -194,7 +286,7 @@ const outputDescription = (board, step) => {
   if (c.kind === "link") return { words: board.pages.get(c.target)?.title || c.label, note: "Opens a board" };
   return { words: "Silent button", note: "No speech action" };
 };
-function speak(parts, language) {
+function speak(parts, language, node) {
   const synth = window.speechSynthesis;
   const voices = synth?.getVoices().filter(v => v.localService && v.lang.split(/[-_]/)[0].toLowerCase() === language.split(/[-_]/)[0].toLowerCase());
   if (!voices?.length) {
@@ -203,9 +295,10 @@ function speak(parts, language) {
     else setNotice(msg);
     announce(msg); return;
   }
-  synth.cancel();
-  for (const part of parts) {
-    const utterance = new SpeechSynthesisUtterance(part); utterance.voice = voices[0]; utterance.lang = voices[0].lang; synth.speak(utterance);
+  hush();
+  for (const [i, part] of parts.entries()) {
+    const utterance = new SpeechSynthesisUtterance(part); utterance.voice = voices[0]; utterance.lang = voices[0].lang;
+    markSpeaking(utterance, node, i === 0, i === parts.length - 1); synth.speak(utterance);
   }
 }
 function outputAt(side, result, index) {
@@ -234,7 +327,7 @@ function outputCard(side, result, index, status, out) {
   message.append(group);
   card.append(meta, message);
   if (out.speak || out.readLabel) {
-    const listen = button("", "listen", "volume-2", () => speak(out.speak || [out.words], board.lang));
+    const listen = button("", "listen", "volume-2", () => speak(out.speak || [out.words], board.lang, card));
     listen.title = "Read " + (isLeft ? "trusted" : "candidate") + " output aloud";
     if (out.readLabel) listen.title = "Read printed label aloud";
     listen.setAttribute("aria-label", listen.title);
@@ -244,9 +337,22 @@ function outputCard(side, result, index, status, out) {
 }
 function playNextTap() {
   const steps = phrase().path.length;
+  const replay = phase >= steps;
   phase = phase < steps ? phase + 1 : 0;
   render();
   announce($("#player-feedback").innerText);
+  if (replay) hush(); else tapFeedback(phase === steps);
+}
+// What the person hears after a practice tap: the key that was pressed, then, on the last tap,
+// the trusted board followed by the board to check, each lighting up as it speaks.
+function tapFeedback(complete) {
+  const result = compare(active.reference, active.candidate, phrase().path), last = phase - 1;
+  const lines = side => { const out = outputAt(side, result, last); return out.speak || (out.readLabel ? [out.words] : null); };
+  buzz(12);
+  if (!complete) { sounds.step(); sayInTurn([[result.left.steps[last]?.cell?.speech, active.reference.lang]]); return; }
+  (result.status === "match" ? sounds.match : sounds.changed)();
+  const cards = document.querySelectorAll("#player-feedback .player-outcome");
+  sayInTurn([[lines("left"), active.reference.lang, cards[0]], [lines("right"), active.candidate.lang, cards[1]]]);
 }
 
 function renderPlayer(result, leftOutput, rightOutput) {
@@ -430,6 +536,8 @@ function showRecorder(path, rehearse = false) {
 function spatialGrid(page, next, select) {
   const scroll = el("div", "board-scroll"), grid = el("div", "board-grid");
   grid.style.setProperty("--cols", page.columns);
+  // Boards wider than six columns keep cells large enough for a whole word and scroll sideways instead.
+  if (page.columns > 6) grid.classList.add("wide-board");
   grid.setAttribute("role", "group"); grid.setAttribute("aria-label", page.title);
   const interactive = new Map();
   for (let row = 1; row <= page.rows; row++) for (let col = 1; col <= page.columns; col++) {
@@ -442,7 +550,7 @@ function spatialGrid(page, next, select) {
     if (cell?.kind === "link") b.append(" ", icon("corner-down-right"));
     if (usable) {
       interactive.set(pos.join(","), b);
-      b.onclick = () => select(pos, cell);
+      b.onclick = () => select(pos, cell, b);
       b.onkeydown = e => {
         const delta = { ArrowLeft: [0,-1], ArrowRight: [0,1], ArrowUp: [-1,0], ArrowDown: [1,0] }[e.key];
         if (!delta) return;
@@ -477,9 +585,10 @@ function showDecision() {
       try {
         const out = repairCopy(active.reference, active.candidate, item.path, active.phrases.map(p => p.path));
         active.candidate = out.board; active.names[1] = out.filename; active.lastExport = out; active.kept.delete(routeKey(item.path));
-        refreshCandidate(active); phase = 0; download(out); closeDialog(); render();
+        refreshCandidate(active); phase = 0; download(out); closeDialog(); render(); announce(routeSummary(active));
         setNotice("Verified copy downloaded. " + out.protectedCount + " other protected " + (out.protectedCount === 1 ? "route was" : "routes were") + " rechecked.",
           { label: "Download again", fn: () => download(out) });
+        sounds.done(); celebrate();
       } catch (e) { body.append(paragraph(e.message, "dialog-error")); }
     });
     body.append(control);
@@ -505,6 +614,10 @@ function showDecision() {
   }));
   body.append(foot(...actions));
 }
+function practiceTap(cell) {
+  buzz(12); sounds.step();
+  if (cell.speech?.length) sayInTurn([[cell.speech, active.candidate.lang]]);
+}
 function showPractice(word, count, spatial = false) {
   showDialog("Practice the new route", "Board to check", spatial);
   body.append(pathView(word.path, active.candidate, count - 1));
@@ -515,14 +628,25 @@ function showPractice(word, count, spatial = false) {
     if (spatial) {
       const instruction = paragraph("Find " + next.cell.label + " at row " + next.pos[0] + ", column " + next.pos[1] + ".", "dialog-note");
       instruction.setAttribute("aria-live","polite"); body.append(el("h3","",next.page.title),instruction);
-      const field = spatialGrid(next.page, next.cell, (pos,cell) => {
-        if (pos[0] === next.pos[0] && pos[1] === next.pos[1]) showPractice(word,count + 1,true);
-        else instruction.textContent = "That cell selects " + cell.label + ". Find " + next.cell.label + " at row " + next.pos[0] + ", column " + next.pos[1] + ".";
+      const field = spatialGrid(next.page, next.cell, (pos,cell,pressed) => {
+        if (pos[0] === next.pos[0] && pos[1] === next.pos[1]) { practiceTap(next.cell); showPractice(word,count + 1,true); }
+        else {
+          instruction.textContent = "That cell selects " + cell.label + ". Find " + next.cell.label + " at row " + next.pos[0] + ", column " + next.pos[1] + ".";
+          sounds.miss(); buzz([8, 40, 8]);
+          if (pressed && !calm()) { pressed.classList.remove("nope"); void pressed.offsetWidth; pressed.classList.add("nope"); }
+        }
       });
-      body.append(field); field.querySelector(".planned:enabled")?.focus();
-    } else body.append(button("Tap " + next.cell.label, "button primary", "hand", () => showPractice(word, count + 1)));
+      body.append(field);
+      if (field.scrollWidth > field.clientWidth + 4) field.before(paragraph(next.page.columns + " columns. Scroll sideways to see them all.", "dialog-note grid-hint"));
+      field.querySelector(".planned:enabled")?.focus();
+    } else body.append(button("Tap " + next.cell.label, "button primary", "hand", () => { practiceTap(next.cell); showPractice(word, count + 1); }));
     body.append(foot(button(spatial ? "Use step controls" : "Practice on grid", "button secondary", "grid-2x2", () => showPractice(word,count,!spatial))));
   } else {
+    if (count) {
+      const banner = el("p", "success-banner"); banner.setAttribute("role", "status");
+      banner.append(icon("circle-check"), el("span", "", "You reached " + word.cell.label + " in " + count + (count === 1 ? " tap." : " taps.")));
+      body.prepend(banner); setTimeout(sounds.done, 200); celebrate();
+    }
     function savePractice() {
       const item = phrase(), key = routeKey(item.path);
       active.practiceNotes.set(key, practiceNote(active.candidate, word.path, item.caption,
@@ -599,6 +723,24 @@ function showScan() {
   if (changes.length) body.append(list);
   body.append(detailBox("Stable custom messages different from their labels", String(expanded)),
     paragraph("The count covers eligible button pairs. Hidden cells, recorded audio and device-specific actions may need the original app.", "dialog-note"));
+  const { checked, changed, deviceCheck } = active.routes;
+  body.append(el("h3", "", "Familiar routes that changed"),
+    paragraph(changed.length + " of " + checked + " routes from home on the trusted board do something different on the board to check. This works across different button IDs and file formats. Choose a route to add it to your phrases.", "dialog-note"));
+  const routeList = (kind, items) => {
+    const box = el("div", "list-scroll"); box.dataset.routeList = kind;
+    for (const item of items) {
+      const row = el("button", "list-row"), desc = el("span");
+      row.type = "button";
+      desc.append(el("strong", "", item.word), el("small", "", tapsText(item.path)), el("small", "", "The other board: " + item.candidate));
+      row.append(desc, icon("plus")); row.onclick = () => addPhrase(item.path); box.append(row);
+    }
+    return box;
+  };
+  if (changed.length) body.append(routeList("changed", changed));
+  if (deviceCheck.length) body.append(el("h3", "", "Needs a device check"),
+    paragraph("These routes use an action, language or link this app does not run. They are not counted as matching or changed.", "dialog-note"),
+    routeList("device", deviceCheck));
+  announce(routeSummary(active));
 }
 
 function showImport() {

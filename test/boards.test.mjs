@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { readPackage, model, sharedLanguages, compare, repairCopy, reachableWords, findRoutes, scan, trace, practiceNote, routeKey } from "../dist/boards.mjs";
+import * as api from "../dist/boards.mjs";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "../dist/vendor/fflate.mjs";
 
 const classroom = [[1,10],[2,7]], help = [[5,10],[3,3]];
@@ -246,4 +247,170 @@ test("two separate board sessions produce notes whose content does not overlap",
   // Neither note contains the other board's filename
   assert.ok(!noteEn.includes("escuela"), "English note has no Spanish filename");
   assert.ok(!noteEs.includes("layout"), "Spanish note has no English filename");
+});
+
+// --- Route check tests ---
+// Namespace access keeps a missing export from breaking the whole file.
+const routeCheck = (...args) => api.routeCheck(...args);
+const summary = report => report.changed.map(r => [r.word, r.path, r.candidate]);
+
+test("route check: English pair has 18 routes, 15 match, and on, here and there change", () => {
+  const [a, b] = english, report = routeCheck(a, b);
+  assert.equal(report.checked, 18);
+  assert.equal(report.changed.length, 3);
+  assert.equal(report.deviceCheck.length, 0);
+  assert.equal(report.checked - report.changed.length - report.deviceCheck.length, 15);
+  assert.deepEqual(summary(report).sort(), [
+    ["here", [[2,4],[2,2]], "this"],
+    ["on", [[2,4],[1,2]], "Place Words"],
+    ["there", [[2,4],[2,3]], "that"]
+  ].sort());
+  for (const route of report.changed) {
+    assert.equal(route.status, "changed");
+    assert.ok(route.reason.length > 0);
+  }
+});
+
+test("route check: Spanish pair has 37 routes, 36 match, PIZARRA changes and AYUDA is absent", () => {
+  const [a, b] = spanish, report = routeCheck(a, b);
+  assert.equal(report.checked, 37);
+  assert.deepEqual(summary(report), [["PIZARRA", classroom, "ARMARIO DE BAÑO"]]);
+  assert.equal(report.deviceCheck.length, 0);
+  assert.ok(!report.changed.some(r => r.word === "AYUDA" || r.word === "NECESITO AYUDA"));
+  assert.equal(compare(a, b, help).status, "match");
+});
+
+test("route check: a board checked against itself reports nothing", () => {
+  for (const board of [...english, ...spanish]) {
+    const report = routeCheck(board, board);
+    assert.ok(report.checked > 0);
+    assert.deepEqual(report.changed, []);
+    assert.deepEqual(report.deviceCheck, []);
+  }
+});
+
+test("route check: routes that compare calls unknown are listed apart, never matching or changed", () => {
+  const reference = model(readPackage(wordArchive("Tea"), "tea.obz"));
+  const candidate = model(readPackage(wordArchive("Tea", { sound_id: 0 }), "candidate.obz"));
+  const report = routeCheck(reference, candidate);
+  assert.equal(report.checked, 1);
+  assert.deepEqual(report.changed, []);
+  assert.equal(report.deviceCheck.length, 1);
+  assert.equal(report.deviceCheck[0].status, "unknown");
+  assert.deepEqual(report.deviceCheck[0].path, [[1,1],[1,1]]);
+  assert.equal(report.deviceCheck[0].candidate, "Device check needed");
+});
+
+// --- Route check properties ---
+// A small seeded generator builds Open Board archives, so the properties run through the real reader.
+function random(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const vocabulary = ["go", "stop", "more", "help", "yes", "no", "eat", "drink", "play", "done", "up", "down"];
+function generateSpec(seed) {
+  const next = random(seed), pick = list => list[Math.floor(next() * list.length)];
+  const pageCount = 1 + Math.floor(next() * 4);
+  const pages = [];
+  for (let p = 0; p < pageCount; p++) {
+    const rows = 1 + Math.floor(next() * 3), columns = 1 + Math.floor(next() * 4), cells = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) {
+      const roll = next();
+      if (roll < 0.2) continue;
+      if (roll < 0.35 && pageCount > 1) cells.push({ r, c, kind: "link", label: "to " + pick(vocabulary), target: Math.floor(next() * pageCount) });
+      else {
+        const label = pick(vocabulary) + " " + p + r + c;
+        cells.push({ r, c, kind: "word", label, say: next() < 0.3 ? label.toUpperCase() + " please" : label });
+      }
+    }
+    pages.push({ rows, columns, cells });
+  }
+  if (!pages[0].cells.some(cell => cell.r === 0 && cell.c === 0)) pages[0].cells.unshift({ r: 0, c: 0, kind: "word", label: "start", say: "start" });
+  return { pages };
+}
+// Different button and page IDs per prefix prove the check does not depend on identifiers.
+function buildBoard(spec, prefix, name) {
+  const files = {}, boards = {};
+  spec.pages.forEach((page, p) => {
+    const buttons = [], order = Array.from({ length: page.rows }, () => Array(page.columns).fill(null));
+    page.cells.forEach((cell, i) => {
+      const button = { id: prefix + "b" + i, label: cell.label };
+      if (cell.kind === "link") button.load_board = { id: prefix + "page" + cell.target };
+      else button.vocalization = cell.say;
+      if (cell.device) button.sound_id = 0;
+      buttons.push(button); order[cell.r][cell.c] = button.id;
+    });
+    const path = "pages/" + prefix + p + ".obf";
+    boards[prefix + "page" + p] = path;
+    files[path] = strToU8(JSON.stringify({ format: "open-board-0.1", id: prefix + "page" + p, name: "Page " + p, locale: "en_US",
+      grid: { rows: page.rows, columns: page.columns, order }, buttons }));
+  });
+  files["manifest.json"] = strToU8(JSON.stringify({ root: "pages/" + prefix + "0.obf", paths: { boards } }));
+  return model(readPackage(zipSync(files), name + ".obz"));
+}
+function mutate(spec, seed) {
+  const next = random(seed ^ 0x9e3779b9), copy = structuredClone(spec);
+  for (const page of copy.pages) {
+    for (let i = page.cells.length - 1; i >= 0; i--) {
+      const cell = page.cells[i], roll = next();
+      if (i === 0 && page === copy.pages[0]) continue;
+      if (roll < 0.1) page.cells.splice(i, 1);
+      else if (roll < 0.2 && cell.kind === "word") cell.say += " changed";
+      else if (roll < 0.28 && cell.kind === "word") cell.label += " moved";
+      else if (roll < 0.34 && cell.kind === "word") cell.device = true;
+      else if (roll < 0.4 && cell.kind === "link") { cell.kind = "word"; cell.say = cell.label; delete cell.target; }
+    }
+    if (next() < 0.1) page.columns += 1;
+  }
+  return copy;
+}
+const seeds = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181, 6765, 10946];
+const forSeeds = (property, body) => test(property, () => {
+  for (const seed of seeds) {
+    try { body(seed); }
+    catch (error) { error.message = "seed " + seed + ": " + error.message; console.log("FAILED seed", seed); throw error; }
+  }
+});
+const keys = list => list.map(r => routeKey(r.path));
+
+forSeeds("P1: a generated board checked against itself has no changed routes", seed => {
+  const spec = generateSpec(seed), board = buildBoard(spec, "a", "same");
+  const twin = buildBoard(spec, "z", "same");
+  for (const other of [board, twin]) {
+    const report = routeCheck(board, other);
+    assert.deepEqual(report.changed, []);
+    assert.equal(report.checked, reachableWords(board).length);
+  }
+});
+
+forSeeds("P2: reported routes replay as not a match and unreported routes replay as a match", seed => {
+  const spec = generateSpec(seed), reference = buildBoard(spec, "a", "trusted");
+  const candidate = buildBoard(mutate(spec, seed), "c", "candidate"), report = routeCheck(reference, candidate);
+  const words = reachableWords(reference), reported = new Map([...report.changed, ...report.deviceCheck].map(r => [routeKey(r.path), r]));
+  assert.equal(report.checked, words.length);
+  assert.equal(reported.size, report.changed.length + report.deviceCheck.length, "a route is reported twice");
+  for (const route of report.changed) assert.equal(compare(reference, candidate, route.path).status, "changed");
+  for (const route of report.deviceCheck) assert.equal(compare(reference, candidate, route.path).status, "unknown");
+  for (const { path } of words) {
+    const status = compare(reference, candidate, path).status;
+    if (reported.has(routeKey(path))) assert.notEqual(status, "match", routeKey(path));
+    else assert.equal(status, "match", routeKey(path));
+  }
+});
+
+forSeeds("P3: changing one reachable word's spoken text on the candidate reports its route", seed => {
+  const spec = generateSpec(seed), reference = buildBoard(spec, "a", "trusted"), words = reachableWords(reference);
+  assert.ok(words.length > 0);
+  for (const target of words) {
+    const edited = structuredClone(spec), page = [...reference.pages.values()].indexOf(target.page);
+    edited.pages[page].cells.find(c => c.r + 1 === target.cell.row && c.c + 1 === target.cell.col).say = "edited message";
+    const report = routeCheck(reference, buildBoard(edited, "c", "candidate"));
+    assert.ok(keys(report.changed).includes(routeKey(target.path)), "missing " + routeKey(target.path));
+  }
 });
