@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Verify protected AAC board routes",
+      "trigger": "PostFileSave",
+      "matcher": "(dist/(boards|app)\\.mjs|test/boards\\.test\\.mjs)$",
+      "action": { "type": "command", "command": "node --test test/boards.test.mjs" }
+    }
+  ]
+}

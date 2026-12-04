@@ -1,0 +1,102 @@
+{
+  "title": "Same Taps example boards",
+  "coordinates": "Rows and columns are one-based and start at the top left of the main vocabulary grid.",
+  "license": "MIT, the same license as the application.",
+  "notice": "Original teaching board written for Same Taps. MIT license, same as the application. It is not a copy of any publisher's communication board.",
+  "provenance": "The vocabulary, layouts, messages and pictures were written for this project. No publisher's board, pictogram set or document was copied. Words that look similar to published boards are ordinary vocabulary.",
+  "spanish": {
+    "locale": "es",
+    "format": "AsTeRICS Grid backup (.grd.json)",
+    "files": {
+      "corrected": "escuela-actual.grd.json",
+      "before": "escuela-anterior.grd.json"
+    },
+    "routes": [
+      {
+        "target": "PIZARRA",
+        "cells": [
+          [
+            1,
+            10
+          ],
+          [
+            2,
+            7
+          ]
+        ],
+        "before": "ARMARIO DE BAÑO",
+        "corrected": "PIZARRA"
+      },
+      {
+        "target": "AYUDA",
+        "cells": [
+          [
+            5,
+            10
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "before": "NECESITO AYUDA",
+        "corrected": "NECESITO AYUDA",
+        "navigation": "The PALABRAS button opens its destination silently."
+      }
+    ]
+  },
+  "english": {
+    "locale": "en",
+    "format": "Open Board archive (.obz)",
+    "files": {
+      "author": "printed-layout.obz",
+      "digital": "digital-layout.obz"
+    },
+    "routes": [
+      {
+        "target": "here",
+        "cells": [
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "author": "here",
+        "digital": "this",
+        "digital_route_to_target": [
+          [
+            2,
+            4
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      {
+        "target": "please",
+        "cells": [
+          [
+            1,
+            3
+          ],
+          [
+            2,
+            4
+          ]
+        ],
+        "author": "please",
+        "digital": "please"
+      }
+    ]
+  }
+}

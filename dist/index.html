@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#faf9f6">
+  <meta name="description" content="Rehearse familiar selections before changing a communication board. Compare what each board will say and export a verified repair on your device.">
+  <title>Same Taps · Board rehearsal</title>
+  <link rel="icon" type="image/svg+xml" href="./mark.svg">
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to rehearsal</a>
+  <header class="topbar">
+    <div class="top-inner">
+      <a href="#workspace" class="brand"><img src="./mark.svg" alt="" width="28" height="28"><span>Same Taps</span></a>
+      <nav aria-label="Rehearsal tools">
+        <a class="desk-link" href="#rehearsal-desk">Your rehearsal</a>
+        <button class="text-link" id="guide-open"><span class="guide-full">Quick guide</span><span class="guide-short">Guide</span></button>
+        <button class="button load-button" id="import-top">Load boards</button>
+      </nav>
+    </div>
+  </header>
+  <main id="workspace" class="wrap" aria-label="Board rehearsal" tabindex="-1">
+    <p id="notice" class="notice" aria-live="polite" hidden></p>
+    <div id="loading" class="loading" role="status">Opening the example boards…</div>
+    <div id="work-grid" hidden>
+      <section class="studio" aria-labelledby="page-title">
+        <div class="intro">
+          <h1 id="page-title">Will your taps still say the same thing?</h1>
+          <p class="intro-copy">Communication boards get updated. Tap the same places on the old and new board and hear what each says before you switch. The example below needs no files.</p>
+          <div class="route-actions">
+            <button class="button primary" id="rehearse"></button>
+            <a class="button secondary" id="see-results" href="#compare-heading">View results</a>
+          </div>
+        </div>
+        <div class="player" role="group" aria-labelledby="player-title">
+          <div class="player-screen">
+            <div class="player-head"><span id="player-title"></span><span id="player-progress"></span></div>
+            <div class="player-progress" aria-hidden="true"><div class="player-progress-bar" id="player-progress-bar" style="width:0%"></div></div>
+            <div id="practice-keys" class="practice-keys"></div>
+            <p class="player-feedback" id="player-feedback"></p>
+          </div>
+        </div>
+      </section>
+      <div class="desk-heading">
+        <h2 id="rehearsal-desk" tabindex="-1">Your rehearsal</h2>
+        <label class="dataset-label" for="dataset"><span>Board pair</span>
+          <span class="select-wrap">
+            <select id="dataset"><option value="spanish">School board · Spanish</option><option value="english">Core words · English</option></select>
+            <svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-down"/></svg>
+          </span>
+        </label>
+      </div>
+      <div class="work-grid">
+        <aside class="words-panel" aria-labelledby="phrases-heading">
+          <div class="section-line"><h3 id="phrases-heading">Phrase list</h3><span id="phrase-count" class="count">0</span></div>
+          <div id="phrase-list" class="phrase-list" role="group" aria-labelledby="phrases-heading"></div>
+          <button class="text-link" id="add-word"><svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"/></svg>Add a phrase</button>
+        </aside>
+        <article class="rehearsal" id="phrase-detail" aria-labelledby="phrase-title">
+          <div class="phrase-heading">
+            <div><h2 id="phrase-title">—</h2><p id="phrase-caption"></p></div>
+            <span id="status-badge" class="status"></span>
+          </div>
+          <section class="comparison" aria-labelledby="compare-heading">
+            <div class="section-line"><h3 id="compare-heading" tabindex="-1">What each board does</h3><span id="output-mode" class="small"></span></div>
+            <div class="output-grid" id="outputs"></div>
+            <div class="decision-line"><p id="reason"></p><div class="decision-actions"><button class="button secondary" id="second-action"></button><button class="button secondary" id="save-note-btn" hidden><svg class="icon" aria-hidden="true"><use href="./icons.svg#file-check-2"/></svg>Save handoff note</button></div></div>
+          </section>
+          <section class="sequence" aria-labelledby="route-heading">
+            <div class="section-line"><h3 id="route-heading">Familiar taps</h3><span id="tap-count" class="small"></span></div>
+            <ol class="tap-strip" id="tap-strip" role="list"></ol>
+            <div class="route-actions">
+              <button class="button secondary" id="open-grid"><svg class="icon" aria-hidden="true"><use href="./icons.svg#grid-2x2"/></svg>Try on grid</button>
+            </div>
+          </section>
+        </article>
+        <section class="scan-panel" aria-labelledby="scan-heading">
+          <h3 id="scan-heading">Board scan</h3>
+          <dl class="scan-stats">
+            <div><dt>Comparable buttons</dt><dd id="scan-total">–</dd></div>
+            <div><dt>Changed messages</dt><dd id="scan-changes">–</dd></div>
+            <div><dt>Stable custom phrases</dt><dd id="scan-stable">–</dd></div>
+          </dl>
+          <button class="text-link" id="scan-open">Inspect scan</button>
+        </section>
+      </div>
+    </div>
+    <footer><span><svg class="icon" aria-hidden="true"><use href="./icons.svg#shield-check"/></svg>Files stay on this device</span><button class="text-link" id="source-foot">Board credits and evidence</button></footer>
+  </main>
+  <dialog id="modal" aria-labelledby="dialog-title">
+    <div class="modal-head"><div><p id="dialog-kicker" class="eyebrow"></p><h2 id="dialog-title" tabindex="-1"></h2></div>
+      <button class="icon-button" id="close-dialog" aria-label="Close dialog"><svg class="icon"><use href="./icons.svg#x"/></svg></button></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <noscript>Enable JavaScript to compare board files on this device.</noscript>
+</body>
+</html>

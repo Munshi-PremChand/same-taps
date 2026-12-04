@@ -1,0 +1,60 @@
+{
+  "verified_on": "2026-11-30",
+  "method": "A new board was downloaded by the Same Taps web interface, restored through the published AsTeRICS AAC application in fresh offline profiles, and selected through its ordinary grids. The recorder observed the native browser speech request and forwarded it to the speech engine.",
+  "exported_file_sha256": "33787c9cd063e1e878bdd2f2992027a1d3a789b120bbd5a59e83b453a95053c6",
+  "publisher_app": "https://grid.asterics.eu/",
+  "observations": {
+    "classroom": {
+      "selected": [
+        "COLEGIO",
+        "PIZARRA"
+      ],
+      "observed_speech": [
+        "colegio",
+        "pizarra"
+      ]
+    },
+    "help": {
+      "selected": [
+        "CORE 50",
+        "AYUDA"
+      ],
+      "observed_speech": [
+        "necesito ayuda"
+      ]
+    }
+  },
+  "rehearsal_browser_checks": {
+    "unseen_board": "AsTeRICS Quick Core 24 in English, with 49 vocabulary pages and 614 reachable terminal cells in this export",
+    "personal_file_test": "Selected two identical, unedited Quick Core 24 files through the browser picker, chose I and verified a match.",
+    "other_origin_requests_during_upload": 0,
+    "keyboard_grid_checked": true,
+    "mobile_width_checked_px": 320,
+    "unseen_board_source": "https://raw.githubusercontent.com/asterics/AsTeRICS-Grid-Boards/e356efb7ad29cf17dc2760d4be125b7b276772e2/communicators/Quick%20Core%2024/en/quick-core-24.grd.json",
+    "unseen_board_sha256": "6798dac684b577be634cba0ebc1a7fb4fb8cfb85d3454df88415b5ae60692c53",
+    "offline_edition": "Opened as a local file in a browser with networking disabled. Both example pairs, the normal upload control, and the repair download succeeded with zero HTTP requests.",
+    "automated_accessibility": "axe-core 4.14.1 reported zero WCAG 2/2.1 A/AA violations in the desktop workspace, spatial rehearsal dialog, upload dialog, and 320-pixel workspace. This does not substitute for firsthand access testing."
+  },
+  "scope": "Public sample files and automated browser checks. No personal user testimony is represented. The published boards named in this record were downloaded for local testing and are not bundled with Same Taps. The example boards that ship with the app were written for it and have not been opened in the AsTeRICS AAC app.",
+  "obz_pictograms": {
+    "checked_on": "2026-12-02",
+    "fixture": "Full CommuniKate 20 digital export by Kate McCallum",
+    "source": "https://raw.githubusercontent.com/willwade/AACProcessors/9e538963b236b84afce1ecf94980506d9a9bcd64/examples/demofiles/communikate-20.obz",
+    "sha256": "63f91a03ecfec79b80a56f0358119973230d342554ed199c1cdfa686512e4e7f",
+    "vocabulary_pages": 96,
+    "pictured_cells": 1379,
+    "home_pictured_cells": 20,
+    "before_resolved": 0,
+    "after_verified_against_archive_bytes": 1379,
+    "home_verified_against_archive_bytes": 20,
+    "rasterization": "sharp 0.35.5 with libvips 8.18.7 produced nonempty pixel buffers from every resolved data URL. All 460 PNGs and 919 SVGs decoded.",
+    "regressions": "Ten Node tests passed, including manifest-only image IDs, root and board-relative paths, inline precedence, missing images, SVG picture identity and preservation through repair and reopen.",
+    "file_picker": {
+      "status": "Full CommuniKate 20 passed in automated offline Chrome on macOS. The separate path_images fixture is pending.",
+      "communikate_20": "The file picker accepted the original 96-page OBZ for each board. Chrome decoded 20 pictures on the home grid and 20 on a linked grid, verified their original bytes, and compared the pictured phrase I can't find what I want to say across both copies. The test observed zero HTTP requests.",
+      "path_images": "The original fixture was unavailable locally. The test shell could not resolve the publisher host and its permission profile rejected an escalated download.",
+      "path_images_source": "https://openboards.s3.amazonaws.com/examples/path_images.obz",
+      "reproduce": "Generate the standalone HTML, then run test/obz-pictures.cjs --offline as documented in README.md."
+    }
+  }
+}
